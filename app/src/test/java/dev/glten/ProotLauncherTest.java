@@ -38,6 +38,9 @@ public class ProotLauncherTest {
         assertEquals(proot.getAbsolutePath(), command.get(0));
         assertTrue(command.contains("--kill-on-exit"));
         assertTrue(command.contains("-0"));
+        // dpkg links /var/lib/dpkg/status to status-old, and Android SELinux
+        // denies hard links in app data, so the emulation has to be on.
+        assertTrue(command.contains("--link2symlink"));
         assertEquals(rootfs.getAbsolutePath(), command.get(command.indexOf("-r") + 1));
         assertEquals("/root", command.get(command.indexOf("-w") + 1));
 

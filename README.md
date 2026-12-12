@@ -225,6 +225,15 @@ loader path, so the app sets `PROOT_LOADER` to the copy unpacked from the
 inside the rootfs fails with `proot error: execve('/usr/bin/env'): No such file
 or directory`, and the app never reaches a shell.
 
+**Why PRoot gets `--link2symlink`.** SELinux refuses `link(2)` between files in
+an app's data directory, and `dpkg` backs its database up with exactly that
+call, so every install died with `error creating new backup file
+'/var/lib/dpkg/status-old': permission denied` even though `dpkg` could create
+`status-new` next to it. `--link2symlink` makes PRoot emulate hard links with
+symlinks, which is what proot-distro does by default ("only safe to disable on
+devices with SELinux in permissive mode"). Our own extractor hits the same wall
+and falls back to copying.
+
 **The terminal WebView is never hidden.** xterm paints rows from a
 `requestAnimationFrame` callback, and Android keeps a WebView's timers and
 compositor paused while the view is not visible. A page loaded into a `GONE`

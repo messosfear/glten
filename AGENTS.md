@@ -68,6 +68,10 @@ turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
   POSIX permissions; `Files.copy` alone drops them and the loader then has no
   execute bit. `Environment.ensureRuntime` re-applies it on each session start,
   which also repairs environments installed before the loader was handled.
+* **PRoot must run with `--link2symlink`.** Android SELinux denies `link(2)`
+  in app data, and `dpkg` creates `/var/lib/dpkg/status-old` with `link()`, so
+  without the flag every apt/dpkg run fails with "error creating new backup
+  file ... permission denied". proot-distro passes the same flag by default.
 * **Never hide the terminal WebView.** xterm renders from
   `requestAnimationFrame`; a WebView that is `GONE` (or whose window is not
   drawing) has its timers and compositor paused, so `term.write()` updates the
