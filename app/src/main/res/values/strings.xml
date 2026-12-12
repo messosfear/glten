@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">glten</string>
+    <string name="setup_title">glten</string>
+    <string name="setup_body">A real Linux command line on Android.\n\nFirst launch downloads a Debian arm64 rootfs and installs git, python3 and javac. About 250 MB of data is used and the download needs Wi-Fi or mobile data.</string>
+    <string name="setup_preparing">Preparing…</string>
+    <string name="setup_ready">Ready to install</string>
+    <string name="setup_start">Download and install</string>
+    <string name="setup_retry">Retry</string>
+    <string name="setup_failed">Setup failed</string>
+    <string name="notif_channel_name">Terminal session</string>
+    <string name="notif_channel_desc">Keeps the Linux session running while glten is in the background</string>
+    <string name="notif_title">glten is running</string>
+    <string name="notif_text">Linux session active</string>
+    <string name="menu_copy">Copy</string>
+    <string name="menu_paste">Paste</string>
+    <string name="menu_font_up">Larger text</string>
+    <string name="menu_font_down">Smaller text</string>
+    <string name="menu_restart">Restart session</string>
+    <string name="menu_reset">Reinstall environment</string>
+    <string name="menu_about">About</string>
+    <string name="reset_title">Reinstall environment?</string>
+    <string name="reset_message">This deletes the Debian rootfs and all files you created inside it, then downloads it again.</string>
+    <string name="reset_confirm">Reinstall</string>
+    <string name="cancel">Cancel</string>
+    <string name="about_title">About glten</string>
+    <string name="about_message">glten runs a Debian arm64 userland inside your app\'s private storage using PRoot, so no root access is required.\n\napt, git, python3 and javac are provisioned on first launch.</string>
+    <string name="ok">OK</string>
+</resources>

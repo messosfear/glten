@@ -1,0 +1,75 @@
+# AGENTS.md
+
+Notes for future sessions working in this repository.
+
+## What this is
+
+`glten`: an Android CLI client that boots a Debian arm64 userland through
+PRoot. Terminal is xterm.js in a WebView; the session is a native PTY helper
+driving `proot`.
+
+## Build and test
+
+```bash
+export ANDROID_HOME=/path/to/android-sdk      # platform-34, build-tools 34.0.0, ndk 27, cmake 3.22.1
+./gradlew :app:assembleDebug                  # -> app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest              # 11 unit tests
+./gradlew :app:testDebugUnitTest -Dglten.artifacts=/tmp/artifacts
+```
+
+`-Dglten.artifacts` points at a directory holding the real upstream files
+(`bookworm.tar.xz`, `proot.deb`, `libtalloc.deb`, `libandroid-shmem.deb`) and
+turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `Artifacts.java` | pinned URLs + SHA-256 of everything downloaded |
+| `Environment.java` | on-device layout, download/verify, install orchestration |
+| `Archive.java` | `ar` (.deb) and `tar.xz` extraction, symlinks/hardlinks/modes |
+| `ProotLauncher.java` | PRoot argv (bind mounts, fake root, entrypoint) |
+| `Session.java` | PTY child process, resize control socket, scrollback ring buffer |
+| `TerminalService.java` | foreground service owning the session |
+| `MainActivity.java` | WebView + JS bridge + install UI |
+| `app/src/main/cpp/ptyexec.c` | forkpty wrapper, abstract-socket resize channel |
+| `app/src/main/assets/terminal/` | xterm.js page and vendored MIT libraries |
+| `app/src/main/assets/rootfs-overlay/` | files copied into the rootfs (entrypoint, motd, profile) |
+
+## Gotchas
+
+* **`targetSdk` must stay 28.** Android 10+ refuses `execve()` of files in the
+  app data dir for apps targeting 29+, and the rootfs lives there. Do not bump it.
+* **Native executable packaging.** `ptyexec` is an `add_executable` named
+  `libptyexec.so` with `useLegacyPackaging = true`; that is what makes AGP extract
+  it with the exec bit. Link with `-Wl,-z,max-page-size=16384` for 16 KB-page
+  devices (Android 15).
+* **commons-compress quirks.** `TarArchiveEntry.isFile()` returns true for
+  character devices, so the extractor must test `isCharacterDevice()` /
+  `isBlockDevice()` / `isFIFO()` explicitly. PAX headers need `commons-lang3`,
+  which arrives transitively — do not exclude it.
+* **Kotlin stdlib pin.** appcompat pulls `kotlin-stdlib-jdk8 1.6.21` next to
+  `kotlin-stdlib 1.8.22`; `app/build.gradle` forces all `kotlin-stdlib*` to
+  1.8.22 to avoid duplicate classes.
+* **PRoot libraries.** Termux's `proot` needs `libtalloc.so.2` and
+  `libandroid-shmem.so`; they are downloaded as separate `.deb`s and exposed via
+  `LD_LIBRARY_PATH` (`DT_RUNPATH` points at the Termux prefix, which does not
+  exist here).
+* **`/dev/shm`** must be bind-mounted from an app-private directory or the JVM
+  inside the rootfs misbehaves.
+
+## Emulating the userland for verification
+
+binfmt + qemu-user lets you boot the arm64 rootfs on an x86_64 host:
+
+```bash
+sudo mount -o remount,rw /proc/sys/fs/binfmt_misc
+sudo sh -c 'echo ":qemu-aarch64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-aarch64-static:F" > /proc/sys/fs/binfmt_misc/register'
+sudo tar -xJf bookworm.tar.xz -C /tmp/armroot --strip-components=1 --numeric-owner
+sudo cp /usr/bin/qemu-aarch64-static /tmp/armroot/usr/bin/
+sudo mount -t proc proc /tmp/armroot/proc && sudo mount --bind /dev /tmp/armroot/dev
+sudo chroot /tmp/armroot /opt/glten/entrypoint.sh < /dev/null
+```
+
+PRoot itself cannot be tested this way (it needs real `ptrace`), so the PRoot
+invocation is verified by argument-level unit tests plus on-device use.

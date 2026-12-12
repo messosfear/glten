@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <title>glten</title>
+    <link rel="stylesheet" href="xterm.css">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background: #0b0f14;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        #term {
+            flex: 1 1 auto;
+            min-height: 0;
+            padding: 6px 4px 0 8px;
+            box-sizing: border-box;
+        }
+
+        .xterm .xterm-viewport {
+            background: #0b0f14 !important;
+        }
+
+        #keys {
+            flex: 0 0 auto;
+            display: flex;
+            gap: 4px;
+            padding: 5px 6px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            background: #111820;
+            border-top: 1px solid #1a2430;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+
+        #keys::-webkit-scrollbar {
+            display: none;
+        }
+
+        #keys button {
+            flex: 0 0 auto;
+            min-width: 38px;
+            padding: 8px 10px;
+            border: 1px solid #24303d;
+            border-radius: 7px;
+            background: #1a2430;
+            color: #cfe3f5;
+            font: 600 12px/1.1 -apple-system, Roboto, sans-serif;
+            touch-action: manipulation;
+        }
+
+        #keys button.on {
+            background: #4cc2ff;
+            border-color: #4cc2ff;
+            color: #06121c;
+        }
+
+        #keys button:active {
+            background: #2b3a4a;
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div id="term"></div>
+    <div id="keys"></div>
+</div>
+
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+    (function () {
+        'use strict';
+
+        var bridge = (typeof AndroidBridge !== 'undefined') ? AndroidBridge : null;
+
+        var term = new Terminal({
+            fontFamily: "'JetBrains Mono', 'Roboto Mono', 'Droid Sans Mono', monospace",
+            fontSize: 13,
+            lineHeight: 1.15,
+            letterSpacing: 0,
+            cursorBlink: true,
+            scrollback: 5000,
+            convertEol: false,
+            theme: {
+                background: '#0b0f14',
+                foreground: '#e6edf3',
+                cursor: '#4cc2ff',
+                cursorAccent: '#0b0f14',
+                selectionBackground: '#264f78',
+                black: '#0b0f14',
+                red: '#ff6b6b',
+                green: '#7ee787',
+                yellow: '#e3b341',
+                blue: '#4cc2ff',
+                magenta: '#d2a8ff',
+                cyan: '#56d4dd',
+                white: '#e6edf3',
+                brightBlack: '#5c6773',
+                brightRed: '#ff8f8f',
+                brightGreen: '#9be9a8',
+                brightYellow: '#f2cc60',
+                brightBlue: '#79c0ff',
+                brightMagenta: '#e2b6ff',
+                brightCyan: '#7ee8f0',
+                brightWhite: '#ffffff'
+            }
+        });
+
+        var fitAddon = new FitAddon.FitAddon();
+        term.loadAddon(fitAddon);
+        term.open(document.getElementById('term'));
+
+        function toBase64(bytes) {
+            var binary = '';
+            for (var i = 0; i < bytes.length; i += 0x8000) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            return btoa(binary);
+        }
+
+        function fromBase64(text) {
+            var binary = atob(text);
+            var bytes = new Uint8Array(binary.length);
+            for (var i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        var encoder = new TextEncoder();
+
+        function send(text) {
+            if (bridge && text.length > 0) {
+                bridge.write(toBase64(encoder.encode(text)));
+            }
+        }
+
+        // ---------------------------------------------------------- modifiers
+
+        var mods = {ctrl: false, alt: false};
+        var modifierButtons = {};
+
+        function refreshModifiers() {
+            if (modifierButtons.ctrl) {
+                modifierButtons.ctrl.className = mods.ctrl ? 'on' : '';
+            }
+            if (modifierButtons.alt) {
+                modifierButtons.alt.className = mods.alt ? 'on' : '';
+            }
+        }
+
+        function applyModifiers(data) {
+            var out = '';
+            for (var i = 0; i < data.length; i++) {
+                var ch = data[i];
+                var code = ch.charCodeAt(0);
+                if (mods.ctrl) {
+                    if (code >= 0x61 && code <= 0x7a) {
+                        ch = String.fromCharCode(code - 0x60);
+                    } else if (code >= 0x40 && code <= 0x5f) {
+                        ch = String.fromCharCode(code - 0x40);
+                    } else if (ch === ' ' || ch === '@') {
+                        ch = String.fromCharCode(0);
+                    }
+                }
+                if (mods.alt) {
+                    ch = '\u001b' + ch;
+                }
+                out += ch;
+            }
+            return out;
+        }
+
+        term.onData(function (data) {
+            if (mods.ctrl || mods.alt) {
+                data = applyModifiers(data);
+                mods.ctrl = false;
+                mods.alt = false;
+                refreshModifiers();
+            }
+            send(data);
+        });
+
+        // ------------------------------------------------------------ key row
+
+        var KEYS = [
+            {label: 'ESC', seq: '\u001b'},
+            {label: 'TAB', seq: '\t'},
+            {label: 'CTRL', toggle: 'ctrl'},
+            {label: 'ALT', toggle: 'alt'},
+            {label: '\u2191', seq: '\u001b[A'},
+            {label: '\u2193', seq: '\u001b[B'},
+            {label: '\u2190', seq: '\u001b[D'},
+            {label: '\u2192', seq: '\u001b[C'},
+            {label: '^C', seq: '\u0003'},
+            {label: '^D', seq: '\u0004'},
+            {label: '^Z', seq: '\u001a'},
+            {label: 'HOME', seq: '\u001b[H'},
+            {label: 'END', seq: '\u001b[F'},
+            {label: 'PGUP', seq: '\u001b[5~'},
+            {label: 'PGDN', seq: '\u001b[6~'},
+            {label: '|', seq: '|'},
+            {label: '~', seq: '~'},
+            {label: '/', seq: '/'},
+            {label: '-', seq: '-'}
+        ];
+
+        var keyRow = document.getElementById('keys');
+        KEYS.forEach(function (key) {
+            var button = document.createElement('button');
+            button.textContent = key.label;
+            button.addEventListener('click', function (event) {
+                event.preventDefault();
+                term.focus();
+                if (key.toggle) {
+                    mods[key.toggle] = !mods[key.toggle];
+                    refreshModifiers();
+                } else {
+                    send(key.seq);
+                }
+            });
+            if (key.toggle) {
+                modifierButtons[key.toggle] = button;
+            }
+            keyRow.appendChild(button);
+        });
+
+        // -------------------------------------------------------------- sizing
+
+        var lastSize = '';
+
+        function reportSize() {
+            var size = term.cols + 'x' + term.rows;
+            if (size !== lastSize) {
+                lastSize = size;
+                if (bridge) {
+                    bridge.resize(term.cols, term.rows);
+                }
+            }
+        }
+
+        function refit() {
+            try {
+                fitAddon.fit();
+            } catch (e) {
+                return;
+            }
+            reportSize();
+        }
+
+        window.addEventListener('resize', refit);
+        window.addEventListener('orientationchange', function () {
+            setTimeout(refit, 250);
+        });
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(refit).observe(document.getElementById('term'));
+        }
+
+        document.addEventListener('click', function () {
+            term.focus();
+        });
+
+        // ---------------------------------------------------------- java hooks
+
+        window.psWrite = function (base64) {
+            term.write(fromBase64(base64));
+        };
+        window.psReset = function () {
+            term.reset();
+        };
+        window.psSelection = function () {
+            return term.getSelection();
+        };
+        window.psSetFontSize = function (size) {
+            term.options.fontSize = size;
+            refit();
+        };
+
+        refit();
+        term.focus();
+        if (bridge) {
+            bridge.onReady(term.cols, term.rows);
+        }
+    })();
+</script>
+</body>
+</html>
