@@ -14,6 +14,12 @@ import java.util.Map;
  * and fakes uid 0, which is what lets apt, dpkg and friends run on an
  * unrooted device. The host /dev, /proc and /sys are bind-mounted in, because
  * the rootfs cannot create them itself and Java needs a working /proc.
+ *
+ * <p>{@code --link2symlink} is not optional on Android: SELinux refuses
+ * {@code link(2)} between files in app data, and dpkg backs up its status file
+ * with exactly that call, so without the emulation every install dies with
+ * "error creating new backup file '/var/lib/dpkg/status-old': permission
+ * denied". proot-distro passes the same flag by default.
  */
 final class ProotLauncher {
 
@@ -52,6 +58,9 @@ final class ProotLauncher {
         List<String> command = new ArrayList<>();
         command.add(proot.getAbsolutePath());
         command.add("--kill-on-exit");
+        // Android SELinux denies link(2) inside app data; dpkg's status backup
+        // is a hard link, so let PRoot emulate it with a symlink instead.
+        command.add("--link2symlink");
         command.add("-0");
         command.add("-r");
         command.add(rootfs.getAbsolutePath());
