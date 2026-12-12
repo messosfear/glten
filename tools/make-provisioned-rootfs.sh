@@ -38,7 +38,8 @@ apt-get install -y --no-install-recommends \\
     git \\
     python3 python3-pip python3-venv \\
     openjdk-17-jdk-headless \\
-    ca-certificates curl less nano unzip zip procps
+    ca-certificates curl less nano unzip zip procps \
+    xz-utils
 apt-get clean
 # /var/lib/apt/lists stays, so "apt-get install <pkg>" works on first use the
 # same way it does after a normal first launch.
