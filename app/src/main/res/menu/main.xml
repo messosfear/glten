@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/action_copy"
+        android:title="@string/menu_copy" />
+    <item
+        android:id="@+id/action_paste"
+        android:title="@string/menu_paste" />
+    <item
+        android:id="@+id/action_font_up"
+        android:title="@string/menu_font_up" />
+    <item
+        android:id="@+id/action_font_down"
+        android:title="@string/menu_font_down" />
+    <item
+        android:id="@+id/action_restart"
+        android:title="@string/menu_restart" />
+    <item
+        android:id="@+id/action_import"
+        android:title="@string/menu_import" />
+    <item
+        android:id="@+id/action_clear_cache"
+        android:title="@string/menu_clear_cache" />
+    <item
+        android:id="@+id/action_reinstall"
+        android:title="@string/menu_reset" />
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/menu_about" />
+</menu>

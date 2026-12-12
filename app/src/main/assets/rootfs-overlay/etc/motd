@@ -1,0 +1,9 @@
+
+  glten - Debian arm64 userland on Android
+  ----------------------------------------------
+  apt-get install <package>   add more tools
+  python3                     Python 3 interpreter
+  javac Hello.java && java Hello
+  git clone <url>             source control
+  exit                        end this session
+

@@ -1,0 +1,137 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Debug signing key, committed on purpose: it only signs debug builds, keeps the
+// signature stable across machines and lets CI produce installable APKs. It is
+// not a release key; see README.md before shipping anything.
+def debugKeystore = rootProject.file('debug.jks')
+def hasDebugKeystore = debugKeystore.isFile()
+def debugKeystorePassword = findProperty('glten.debugKeystorePassword') ?: 'android'
+def debugKeyAlias = findProperty('glten.debugKeyAlias') ?: 'glten-debug'
+def debugKeyPassword = findProperty('glten.debugKeyPassword') ?: debugKeystorePassword
+
+if (!hasDebugKeystore) {
+    logger.warn('debug.jks is missing; falling back to the machine default debug keystore')
+}
+
+android {
+    namespace 'dev.glten'
+    compileSdk 34
+    // Pinned so the build does not try to download a different NDK than the one
+    // the release was tested with (CI installs this exact version).
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'dev.glten'
+        minSdk 26
+        // targetSdk 28 on purpose: Android 10+ blocks execve() of files inside the
+        // app's data directory for apps targeting API 29+, and the whole Linux
+        // userland (rootfs) lives there.
+        targetSdk 28
+        versionCode 3
+        versionName '1.0.2'
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=none'
+                cFlags '-O2 -Wall -Wextra'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Keep the packaged native executables as real files so they can be exec'd
+    // from the app's native library directory.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    signingConfigs {
+        if (hasDebugKeystore) {
+            debug {
+                storeFile debugKeystore
+                storeType 'JKS'
+                storePassword debugKeystorePassword
+                keyAlias debugKeyAlias
+                keyPassword debugKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            if (hasDebugKeystore) {
+                signingConfig signingConfigs.debug
+            }
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    lint {
+        // targetSdk 28 is deliberate (exec from app storage) and this app is a
+        // sideload, so the Play Store target-API warning does not apply.
+        disable 'ExpiredTargetSdkVersion'
+    }
+
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            // appcompat pulls kotlin-stdlib-jdk8 1.6.21 while its sibling pulls
+            // kotlin-stdlib 1.8.22, which already contains the jdk7/jdk8 classes.
+            if (details.requested.group == 'org.jetbrains.kotlin'
+                    && details.requested.name.startsWith('kotlin-stdlib')) {
+                details.useVersion '1.8.22'
+            }
+        }
+    }
+}
+
+tasks.withType(Test).configureEach {
+    // Forward -Dglten.artifacts=... so RealArtifactsTest can run against
+    // the real upstream tarballs.
+    System.getProperties().each { key, value ->
+        if (key.toString().startsWith('glten.')) {
+            systemProperty key.toString(), value.toString()
+        }
+    }
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = false
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'org.apache.commons:commons-compress:1.26.2'
+    implementation 'org.tukaani:xz:1.10'
+
+    testImplementation 'junit:junit:4.13.2'
+}
