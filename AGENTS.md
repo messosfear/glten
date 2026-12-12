@@ -68,6 +68,13 @@ turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
   POSIX permissions; `Files.copy` alone drops them and the loader then has no
   execute bit. `Environment.ensureRuntime` re-applies it on each session start,
   which also repairs environments installed before the loader was handled.
+* **Never hide the terminal WebView.** xterm renders from
+  `requestAnimationFrame`; a WebView that is `GONE` (or whose window is not
+  drawing) has its timers and compositor paused, so `term.write()` updates the
+  DOM without ever painting, and the text only shows up when the surface is
+  recreated by backgrounding the app. The setup screen is an opaque overlay on
+  top of the WebView, and `MainActivity.resumeTerminal()` calls
+  `WebView.onResume()` + `window.psResume()` on resume/show.
 * **`/dev/shm`** must be bind-mounted from an app-private directory or the JVM
   inside the rootfs misbehaves.
 * **Offline import.** `BootstrapImport` matches files picked through the

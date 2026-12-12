@@ -225,6 +225,16 @@ loader path, so the app sets `PROOT_LOADER` to the copy unpacked from the
 inside the rootfs fails with `proot error: execve('/usr/bin/env'): No such file
 or directory`, and the app never reaches a shell.
 
+**The terminal WebView is never hidden.** xterm paints rows from a
+`requestAnimationFrame` callback, and Android keeps a WebView's timers and
+compositor paused while the view is not visible. A page loaded into a `GONE`
+WebView therefore accepts `term.write()` calls, updates its DOM, and draws
+nothing — the text only appeared after the app was backgrounded and the surface
+was recreated. The setup panel is an opaque overlay instead, the WebView stays
+laid out from the first frame, and `resumeTerminal()` calls `WebView.onResume()`
+plus `window.psResume()` (refit + `term.refresh()`) whenever the terminal comes
+back on screen.
+
 **Why `/dev/shm` is bind-mounted.** The JVM (`javac`, `java`) needs a writable
 `/dev/shm`; the rootfs cannot provide one, so an app-private directory is bound
 over it.

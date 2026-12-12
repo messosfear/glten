@@ -277,7 +277,24 @@
 
         // ---------------------------------------------------------- java hooks
 
+        // Android keeps a WebView's timers and compositor paused while it is
+        // hidden, and xterm paints rows from a requestAnimationFrame callback,
+        // so a page that was opened before it had a size - or while the view was
+        // not visible - buffers output without ever drawing it. The activity
+        // calls this whenever the terminal becomes visible.
+        window.psResume = function (focus) {
+            refit();
+            if (term.rows > 0) {
+                term.refresh(0, term.rows - 1);
+            }
+            if (focus) {
+                term.focus();
+            }
+        };
         window.psWrite = function (base64) {
+            if (term.cols < 2 || term.rows < 2) {
+                refit();
+            }
             term.write(fromBase64(base64));
         };
         window.psReset = function () {
@@ -292,7 +309,6 @@
         };
 
         refit();
-        term.focus();
         if (bridge) {
             bridge.onReady(term.cols, term.rows);
         }

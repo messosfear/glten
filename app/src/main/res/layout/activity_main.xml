@@ -20,13 +20,13 @@
             android:id="@+id/terminal"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/bg"
-            android:visibility="gone" />
+            android:background="@color/bg" />
 
         <ScrollView
             android:id="@+id/setup"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:background="@color/bg"
             android:fillViewport="true">
 
             <LinearLayout

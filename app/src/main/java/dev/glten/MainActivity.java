@@ -134,6 +134,18 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        resumeTerminal();
+    }
+
+    @Override
+    protected void onPause() {
+        webView.onPause();
+        super.onPause();
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
         bindToService();
@@ -196,6 +208,22 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
         setupView.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
         webView.requestFocus();
+        resumeTerminal();
+    }
+
+    /**
+     * Wakes the page up and repaints it. Android pauses a WebView's timers and
+     * compositor while it is hidden, and xterm paints rows from a
+     * requestAnimationFrame callback, so a terminal that was drawn while the
+     * view was hidden stays blank until the surface is recreated - which is what
+     * backgrounding and returning used to do.
+     */
+    private void resumeTerminal() {
+        webView.onResume();
+        if (pageReady) {
+            boolean visible = setupView.getVisibility() != View.VISIBLE;
+            webView.evaluateJavascript("window.psResume(" + visible + ")", null);
+        }
     }
 
     private void maybeStartSession() {
@@ -276,7 +304,9 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
     private void showIntro() {
         installing = false;
         setupView.setVisibility(View.VISIBLE);
-        webView.setVisibility(View.GONE);
+        // The WebView stays visible underneath: the setup panel has an opaque
+        // background, and a WebView that is hidden while its page loads never
+        // gets a renderer that paints (see showTerminal/onResume).
         progress.setIndeterminate(false);
         progress.setProgress(0);
         status.setText(R.string.setup_ready);
@@ -689,6 +719,7 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
                 pageReady = true;
                 applyFontSize();
                 maybeStartSession();
+                resumeTerminal();
             });
         }
 
