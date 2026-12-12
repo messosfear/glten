@@ -91,8 +91,10 @@ jobs:
           apksigner=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -1)
           "$apksigner" verify --print-certs "$apk" | tee certs.txt
 
-          grep -q "Signer #1 certificate DN: CN=glten debug" certs.txt
-          digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          # apksigner formats these lines differently across build-tools
+          # ("Signer #1 certificate DN:" vs "V2 Signer: certificate DN:").
+          grep -q "certificate DN: CN=glten debug" certs.txt
+          digest=$(sed -n 's/.*certificate SHA-256 digest: //p' certs.txt | head -1)
           if [ "$digest" != "$DEBUG_CERT_SHA256" ]; then
             echo "::error::APK was signed by $digest, expected the committed debug.jks ($DEBUG_CERT_SHA256)"
             exit 1
