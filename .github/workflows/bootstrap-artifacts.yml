@@ -1,0 +1,151 @@
+name: bootstrap artifacts
+
+# Publishes the files glten needs as individual download artifacts, so a phone
+# can be set up from CI instead of from the Termux and proot-distro servers.
+# Every file is checked against the same SHA-256 the app itself verifies, so a
+# corrupted artifact cannot be imported by accident.
+
+on:
+  workflow_dispatch:
+    inputs:
+      provisioned:
+        description: 'Also build a rootfs with git, python3 and javac preinstalled (slow)'
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  download:
+    name: Download bootstrap files
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Fetch and verify
+        env:
+          # A provisioned image replaces the stock rootfs, so the packages are
+          # all this job needs to publish in that mode.
+          PACKAGES_ONLY: ${{ inputs.provisioned && '--packages-only' || '' }}
+        run: |
+          args=()
+          if [ -n "$PACKAGES_ONLY" ]; then
+            args+=("--packages-only")
+          fi
+          tools/fetch-bootstrap.sh "${args[@]}" "$RUNNER_TEMP/bundle"
+          ls -l "$RUNNER_TEMP/bundle"
+
+      - name: Describe the files
+        run: |
+          cd "$RUNNER_TEMP/bundle"
+          {
+            echo "### glten bootstrap files"
+            echo
+            echo "Each one is published as its own artifact."
+            echo
+            echo "| file | size | sha256 |"
+            echo "| --- | ---: | --- |"
+            while read -r sum name; do
+              printf '| `%s` | %s | `%s` |\n' "$name" "$(du -h "$name" | cut -f1)" "$sum"
+            done <SHA256SUMS
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload proot.deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: proot.deb
+          path: ${{ runner.temp }}/bundle/proot.deb
+          if-no-files-found: error
+          # .deb and .tar.xz are already compressed; zipping them again only
+          # burns runner CPU.
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload libtalloc.deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: libtalloc.deb
+          path: ${{ runner.temp }}/bundle/libtalloc.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload libandroid-shmem.deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: libandroid-shmem.deb
+          path: ${{ runner.temp }}/bundle/libandroid-shmem.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload debian-bookworm-arm64.tar.xz
+        if: ${{ !inputs.provisioned }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: debian-bookworm-arm64.tar.xz
+          path: ${{ runner.temp }}/bundle/debian-bookworm-arm64.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload SHA256SUMS
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: ${{ runner.temp }}/bundle/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  build:
+    name: Build provisioned rootfs
+    needs: download
+    if: ${{ inputs.provisioned }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Enable arm64 emulation
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Build the image
+        run: tools/make-provisioned-rootfs.sh "$RUNNER_TEMP/provisioned"
+
+      - name: Describe the image
+        run: |
+          cd "$RUNNER_TEMP/provisioned"
+          sum="$(sha256sum debian-bookworm-aarch64-provisioned.tar.xz)"
+          {
+            echo "### Provisioned rootfs"
+            echo
+            echo "Debian 12 arm64 with git, python3 and OpenJDK already installed,"
+            echo "so glten needs no network on first launch."
+            echo
+            echo '```'
+            echo "$sum"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload debian-bookworm-aarch64-provisioned.tar.xz
+        uses: actions/upload-artifact@v4
+        with:
+          name: debian-bookworm-aarch64-provisioned.tar.xz
+          path: ${{ runner.temp }}/provisioned/debian-bookworm-aarch64-provisioned.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

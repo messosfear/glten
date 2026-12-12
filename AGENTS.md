@@ -79,6 +79,11 @@ turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
   prefers it over the pinned tarball and `Archive.hoistSingleDirectory` copes
   with images that have a top-level directory. `Environment.uninstall` keeps
   the cache so a reinstall stays offline.
+* **Bootstrap artifacts.** `.github/workflows/bootstrap-artifacts.yml` runs
+  `tools/fetch-bootstrap.sh` and uploads each file as its own artifact named
+  after the file; the `provisioned` dispatch input swaps the stock rootfs for
+  `tools/make-provisioned-rootfs.sh` output. Artifact names, the script's URLs
+  and `Artifacts.java` all have to stay in step.
 * **Provisioning skips itself** when git, python3 and javac are already in the
   image, which is what makes a pre-provisioned rootfs usable with no network.
 * **Debug signing key.** `debug.jks` (alias `glten-debug`, password `android`) is

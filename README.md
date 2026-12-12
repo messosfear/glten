@@ -106,6 +106,24 @@ Import that folder instead. The image is not one of the pinned downloads, so
 glten shows its SHA-256 and asks before using it; the entrypoint then finds
 git, python3 and javac already installed and skips apt completely.
 
+### Downloading the files from CI
+
+You do not need a Linux box to get these. The **bootstrap artifacts** workflow
+publishes every file as its own artifact:
+
+1. Actions → *bootstrap artifacts* → **Run workflow** (or pick the run for a
+   release tag — it also runs on `v*`).
+2. Download the artifacts: `proot.deb`, `libtalloc.deb`,
+   `libandroid-shmem.deb`, `debian-bookworm-arm64.tar.xz`. Each artifact is a
+   zip holding exactly that file; `SHA256SUMS` holds the checksums the run
+   verified.
+3. Unzip them into one folder, copy it to the phone, and import that folder.
+
+Run the workflow with the **provisioned** input set to get the offline-first
+image instead: it builds `debian-bookworm-aarch64-provisioned.tar.xz` (git,
+python3 and javac preinstalled) on arm64 emulation and publishes it as its own
+artifact. That run takes about ten minutes; the plain one takes under a minute.
+
 Imported files stay in the app's private storage (`files/download`), so
 **Reinstall environment** works offline too. That cache is why an imported
 image costs its own size on top of the extracted userland; the menu's **Clear
@@ -147,6 +165,11 @@ repository.
 4. fails if `apksigner` reports a signer other than `debug.jks` — the
    certificate SHA-256 is pinned in the workflow;
 5. uploads `app-debug.apk` as the `glten-debug-apk` artifact.
+
+`.github/workflows/bootstrap-artifacts.yml` is separate and manual: it
+downloads the four pinned bootstrap files, verifies their SHA-256 and uploads
+each one as a separate artifact, so they can be imported on a phone without
+building anything locally. It can optionally build the provisioned rootfs too.
 
 ## How the environment is built
 
