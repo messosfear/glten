@@ -23,6 +23,7 @@ import java.util.Deque;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Extraction for the two container formats the bootstrap needs: Debian
@@ -59,6 +60,79 @@ final class Archive {
              XZInputStream xz = new XZInputStream(raw)) {
             extractTar(xz, destination, stripTopLevel);
         }
+    }
+
+    /**
+     * Extracts a rootfs image whose compression is detected from the magic
+     * bytes, so an image someone built themselves works whatever it is named.
+     */
+    static void extractRootfsTarball(File tarball, File destination, String stripTopLevel)
+            throws IOException {
+        byte[] magic = new byte[6];
+        int read;
+        try (InputStream in = new FileInputStream(tarball)) {
+            read = readFully(in, magic);
+        }
+        try (InputStream raw = new BufferedInputStream(new FileInputStream(tarball), COPY_BUFFER)) {
+            InputStream decoded;
+            if (read >= 6 && (magic[0] & 0xff) == 0xfd && (magic[1] & 0xff) == 0x37
+                    && (magic[2] & 0xff) == 0x7a && (magic[3] & 0xff) == 0x58
+                    && (magic[4] & 0xff) == 0x5a) {
+                decoded = new XZInputStream(raw);
+            } else if (read >= 2 && (magic[0] & 0xff) == 0x1f && (magic[1] & 0xff) == 0x8b) {
+                decoded = new GZIPInputStream(raw);
+            } else {
+                decoded = raw;
+            }
+            try (InputStream tarStream = decoded) {
+                extractTar(tarStream, destination, stripTopLevel);
+            }
+        }
+    }
+
+    /**
+     * Moves the contents of a single top-level directory up one level. Images
+     * built with {@code tar -C rootfs -cJf image.tar.xz .} are already flat,
+     * but one built as {@code tar -cJf image.tar.xz rootfs} lands as
+     * {@code rootfs/rootfs/...}; this puts it where the launcher expects it.
+     *
+     * @return true when something was moved
+     */
+    static boolean hoistSingleDirectory(File root) throws IOException {
+        File[] children = root.listFiles();
+        if (children == null) {
+            return false;
+        }
+        File only = null;
+        for (File child : children) {
+            if (child.getName().startsWith(".")) {
+                continue;
+            }
+            if (!Files.isDirectory(child.toPath()) || Files.isSymbolicLink(child.toPath())) {
+                return false;
+            }
+            if (only != null) {
+                return false;
+            }
+            only = child;
+        }
+        if (only == null
+                || !new File(only, "etc").isDirectory()
+                || !new File(only, "bin").exists()) {
+            return false;
+        }
+
+        File scratch = new File(root, ".hoist");
+        deleteRecursively(scratch);
+        Files.move(only.toPath(), scratch.toPath());
+        File[] moved = scratch.listFiles();
+        if (moved != null) {
+            for (File file : moved) {
+                Files.move(file.toPath(), new File(root, file.getName()).toPath());
+            }
+        }
+        deleteRecursively(scratch);
+        return true;
     }
 
     static void extractTar(InputStream tarStream, File destination, String stripTopLevel) throws IOException {

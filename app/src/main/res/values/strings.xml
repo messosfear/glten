@@ -2,10 +2,11 @@
 <resources>
     <string name="app_name">glten</string>
     <string name="setup_title">glten</string>
-    <string name="setup_body">A real Linux command line on Android.\n\nFirst launch downloads a Debian arm64 rootfs and installs git, python3 and javac. About 250 MB of data is used and the download needs Wi-Fi or mobile data.</string>
+    <string name="setup_body">A real Linux command line on Android.\n\nFirst launch downloads a Debian arm64 rootfs and installs git, python3 and javac. About 300 MB of data is used and the download needs Wi-Fi or mobile data.\n\nNo network? Put the bootstrap files on the phone and use Import from storage.</string>
     <string name="setup_preparing">Preparing…</string>
     <string name="setup_ready">Ready to install</string>
     <string name="setup_start">Download and install</string>
+    <string name="setup_import">Import from storage</string>
     <string name="setup_retry">Retry</string>
     <string name="setup_failed">Setup failed</string>
     <string name="notif_channel_name">Terminal session</string>
@@ -20,10 +21,30 @@
     <string name="menu_reset">Reinstall environment</string>
     <string name="menu_about">About</string>
     <string name="reset_title">Reinstall environment?</string>
-    <string name="reset_message">This deletes the Debian rootfs and all files you created inside it, then downloads it again.</string>
+    <string name="reset_message">This deletes the Debian rootfs and every file you created inside it. The bootstrap files stay cached, so reinstalling does not need the network again.</string>
     <string name="reset_confirm">Reinstall</string>
     <string name="cancel">Cancel</string>
     <string name="about_title">About glten</string>
     <string name="about_message">glten runs a Debian arm64 userland inside your app\'s private storage using PRoot, so no root access is required.\n\napt, git, python3 and javac are provisioned on first launch.</string>
     <string name="ok">OK</string>
+    <string name="import_title">Import bootstrap files</string>
+    <string name="import_pick_files">Select files…</string>
+    <string name="import_pick_folder">Select a folder…</string>
+    <string name="import_scanning">Checking the selected files…</string>
+    <string name="import_failed">Import failed</string>
+    <string name="import_none">None of the selected files is a glten bootstrap file. Expected the Debian rootfs image and the three PRoot packages.</string>
+    <string name="import_empty">That folder contains no .deb or .tar.xz files.</string>
+    <string name="import_custom_title">Use this rootfs image?</string>
+    <string name="import_custom_message">%1$s is not one of the pinned images, so glten cannot verify what is in it.\n\nSHA-256:\n%2$s\n\nOnly continue with an image you built or downloaded yourself.</string>
+    <string name="import_use">Use it</string>
+    <string name="import_skip">Skip</string>
+    <string name="import_partial_title">Bootstrap incomplete</string>
+    <string name="import_partial_message">Imported %1$d of %2$d files. These would be downloaded from the internet:\n\n%3$s</string>
+    <string name="import_continue">Continue</string>
+    <string name="menu_import">Import bootstrap…</string>
+    <string name="menu_clear_cache">Clear bootstrap files</string>
+    <string name="clear_cache_title">Clear bootstrap files?</string>
+    <string name="clear_cache_message">Deletes the downloaded or imported rootfs and packages. The next install needs network access again.</string>
+    <string name="clear_cache_confirm">Clear</string>
+    <string name="clear_cache_done">Bootstrap files deleted</string>
 </resources>

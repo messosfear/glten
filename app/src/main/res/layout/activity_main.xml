@@ -81,6 +81,15 @@
                     android:backgroundTint="@color/surface_alt"
                     android:text="@string/setup_start"
                     android:textColor="@color/accent" />
+
+                <Button
+                    android:id="@+id/import_action"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:backgroundTint="@color/surface"
+                    android:text="@string/setup_import"
+                    android:textColor="@color/text_muted" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

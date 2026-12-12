@@ -57,6 +57,17 @@ turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
   exist here).
 * **`/dev/shm`** must be bind-mounted from an app-private directory or the JVM
   inside the rootfs misbehaves.
+* **Offline import.** `BootstrapImport` matches files picked through the
+  Storage Access Framework by SHA-256 (never by name) and drops them into
+  `files/download` under their canonical names, which is the same cache
+  `Environment.fetch` reads, so an import bypasses the network entirely.
+  Anything that is not a pinned artifact but looks like a tarball is offered as
+  a custom rootfs and stored as `download/custom-rootfs.tar.xz`; `installRootfs`
+  prefers it over the pinned tarball and `Archive.hoistSingleDirectory` copes
+  with images that have a top-level directory. `Environment.uninstall` keeps
+  the cache so a reinstall stays offline.
+* **Provisioning skips itself** when git, python3 and javac are already in the
+  image, which is what makes a pre-provisioned rootfs usable with no network.
 * **Debug signing key.** `debug.jks` (alias `glten-debug`, password `android`) is
   committed and wired into the `debug` signing config, so builds no longer depend
   on `~/.android/debug.keystore`. CI pins the certificate SHA-256

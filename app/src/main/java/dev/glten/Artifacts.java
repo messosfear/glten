@@ -41,6 +41,9 @@ final class Artifacts {
 
     static final Artifact[] PROOT_DEBS = {PROOT, TALLOC, ANDROID_SHMEM};
 
+    /** Everything a complete offline import has to contain. */
+    static final Artifact[] ALL = {PROOT, TALLOC, ANDROID_SHMEM, ROOTFS};
+
     /** Root directory inside the rootfs tarball. */
     static final String ROOTFS_PREFIX = "debian-bookworm-aarch64";
 

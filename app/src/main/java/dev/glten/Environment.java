@@ -36,6 +36,8 @@ final class Environment {
     private static final String LAYOUT_VERSION = "1";
     private static final String OVERLAY_ASSET = "rootfs-overlay";
     private static final int COPY_BUFFER = 64 * 1024;
+    /** Rootfs image imported from device storage instead of the pinned download. */
+    private static final String CUSTOM_ROOTFS = "custom-rootfs.tar.xz";
     private static final String RESOLV_CONF =
             "# Written by glten\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n";
 
@@ -86,6 +88,10 @@ final class Environment {
         return new File(root(), ".installed");
     }
 
+    File customRootfs() {
+        return new File(downloadDir(), CUSTOM_ROOTFS);
+    }
+
     boolean isInstalled() {
         return marker().isFile()
                 && proot().isFile()
@@ -96,9 +102,23 @@ final class Environment {
     void uninstall() {
         Archive.deleteRecursively(rootfs());
         Archive.deleteRecursively(termux());
-        Archive.deleteRecursively(downloadDir());
+        // The verified artifacts in download/ are kept: a reinstall then works
+        // without network, which matters after an offline import.
         //noinspection ResultOfMethodCallIgnored
         marker().delete();
+    }
+
+    /** Drops the cached or imported artifacts. */
+    void clearBootstrapCache() {
+        Archive.deleteRecursively(downloadDir());
+    }
+
+    /** Moves an imported rootfs image into place, replacing any previous one. */
+    void useCustomRootfs(File file) throws IOException {
+        //noinspection ResultOfMethodCallIgnored
+        downloadDir().mkdirs();
+        Files.move(file.toPath(), customRootfs().toPath(), StandardCopyOption.REPLACE_EXISTING);
+        Log.i(TAG, "imported rootfs " + customRootfs() + " sha256=" + Hashing.sha256(customRootfs()));
     }
 
     void install(Progress progress) throws IOException {
@@ -109,10 +129,10 @@ final class Environment {
         //noinspection ResultOfMethodCallIgnored
         downloadDir().mkdirs();
 
-        progress.onProgress("Downloading PRoot", 0, -1);
+        progress.onProgress("Preparing PRoot", 0, -1);
         installProot(progress);
 
-        progress.onProgress("Downloading Debian rootfs (43 MB)", 0, -1);
+        progress.onProgress("Preparing Debian rootfs", 0, -1);
         installRootfs(progress);
 
         progress.onProgress("Configuring", 0, -1);
@@ -123,9 +143,6 @@ final class Environment {
         try (OutputStream out = new FileOutputStream(marker())) {
             out.write(LAYOUT_VERSION.getBytes(StandardCharsets.UTF_8));
         }
-
-        // The tarballs are large and can be fetched again; keep the device tidy.
-        Archive.deleteRecursively(downloadDir());
 
         progress.onProgress("Ready", 1, 1);
     }
@@ -149,10 +166,21 @@ final class Environment {
     }
 
     private void installRootfs(Progress progress) throws IOException {
-        File tarball = fetch(Artifacts.ROOTFS, progress);
-        progress.onProgress("Extracting Debian rootfs", 0, -1);
+        File tarball = customRootfs();
+        if (tarball.isFile()) {
+            progress.onProgress("Extracting imported rootfs", 0, -1);
+            Log.i(TAG, "using imported rootfs, sha256=" + Hashing.sha256(tarball));
+        } else {
+            tarball = fetch(Artifacts.ROOTFS, progress);
+            progress.onProgress("Extracting Debian rootfs", 0, -1);
+        }
+
         Archive.deleteRecursively(rootfs());
-        Archive.extractTarXz(tarball, rootfs(), Artifacts.ROOTFS_PREFIX);
+        Archive.extractRootfsTarball(tarball, rootfs(), Artifacts.ROOTFS_PREFIX);
+        Archive.hoistSingleDirectory(rootfs());
+        if (!new File(rootfs(), "bin/bash").exists()) {
+            throw new IOException("rootfs image does not contain bin/bash");
+        }
         Log.i(TAG, "rootfs installed at " + rootfs());
     }
 

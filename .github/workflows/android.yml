@@ -79,6 +79,9 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Lint
+        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
+
       - name: Native PTY tests
         run: python3 tools/test_ptyexec.py
 

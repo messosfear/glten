@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -23,7 +24,10 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -34,8 +38,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,7 +66,9 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
     private ProgressBar progress;
     private TextView status;
     private Button action;
+    private Button importAction;
     private Environment environment;
+    private StorageImporter importer;
 
     private TerminalService service;
     private Session session;
@@ -69,6 +79,11 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
 
     private volatile int rows = 24;
     private volatile int cols = 80;
+
+    private final ActivityResultLauncher<String[]> pickFiles = registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(), this::onFilesPicked);
+    private final ActivityResultLauncher<Uri> pickFolder = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(), this::onFolderPicked);
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -102,11 +117,14 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
         progress = findViewById(R.id.progress);
         status = findViewById(R.id.status);
         action = findViewById(R.id.action);
+        importAction = findViewById(R.id.import_action);
         webView = findViewById(R.id.terminal);
 
         environment = new Environment(this);
+        importer = new StorageImporter(this);
         configureWebView();
         action.setOnClickListener(v -> onActionClicked());
+        importAction.setOnClickListener(v -> promptImport());
 
         if (environment.isInstalled()) {
             showTerminal();
@@ -264,6 +282,7 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
         status.setText(R.string.setup_ready);
         action.setText(R.string.setup_start);
         action.setEnabled(true);
+        importAction.setEnabled(true);
     }
 
     private void onActionClicked() {
@@ -289,6 +308,21 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
         status.setText(message);
         action.setText(R.string.setup_retry);
         action.setEnabled(true);
+        importAction.setEnabled(true);
+    }
+
+    private Environment.Progress progressReporter() {
+        return (stage, done, total) -> main.post(() -> {
+            if (total > 0) {
+                progress.setIndeterminate(false);
+                progress.setProgress((int) Math.min(1000, done * 1000 / total));
+                status.setText(stage + "\n"
+                        + (done / (1024 * 1024)) + " / " + (total / (1024 * 1024)) + " MB");
+            } else {
+                progress.setIndeterminate(true);
+                status.setText(stage);
+            }
+        });
     }
 
     private void startInstall() {
@@ -297,23 +331,14 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
         }
         installing = true;
         action.setEnabled(false);
+        importAction.setEnabled(false);
         action.setText(R.string.setup_preparing);
         progress.setIndeterminate(true);
         status.setText(R.string.setup_preparing);
 
         io.execute(() -> {
             try {
-                environment.install((stage, done, total) -> main.post(() -> {
-                    if (total > 0) {
-                        progress.setIndeterminate(false);
-                        progress.setProgress((int) Math.min(1000, done * 1000 / total));
-                        status.setText(stage + "\n"
-                                + (done / (1024 * 1024)) + " / " + (total / (1024 * 1024)) + " MB");
-                    } else {
-                        progress.setIndeterminate(true);
-                        status.setText(stage);
-                    }
-                }));
+                environment.install(progressReporter());
                 main.post(() -> {
                     installing = false;
                     showTerminal();
@@ -325,6 +350,175 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
                 main.post(() -> showError(getString(R.string.setup_failed) + ": " + e.getMessage()));
             }
         });
+    }
+
+    // ----------------------------------------------------------------- import
+
+    private void promptImport() {
+        if (installing) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.import_title)
+                .setItems(new CharSequence[]{
+                        getString(R.string.import_pick_files),
+                        getString(R.string.import_pick_folder),
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        pickFiles.launch(new String[]{"*/*"});
+                    } else {
+                        pickFolder.launch(null);
+                    }
+                })
+                .show();
+    }
+
+    private void onFilesPicked(List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) {
+            return;
+        }
+        startImport(uris);
+    }
+
+    private void onFolderPicked(Uri tree) {
+        if (tree == null) {
+            return;
+        }
+        beginBusy(R.string.import_scanning);
+        io.execute(() -> {
+            try {
+                List<Uri> uris = importer.documentsIn(tree);
+                main.post(() -> {
+                    if (uris.isEmpty()) {
+                        showError(getString(R.string.import_empty));
+                    } else {
+                        startImport(uris);
+                    }
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "cannot list folder", e);
+                main.post(() -> showError(getString(R.string.import_failed) + ": " + e.getMessage()));
+            }
+        });
+    }
+
+    private void beginBusy(int statusText) {
+        installing = true;
+        action.setEnabled(false);
+        importAction.setEnabled(false);
+        setupView.setVisibility(View.VISIBLE);
+        webView.setVisibility(View.GONE);
+        progress.setIndeterminate(true);
+        progress.setProgress(0);
+        status.setText(statusText);
+    }
+
+    private void startImport(List<Uri> uris) {
+        beginBusy(R.string.import_scanning);
+        io.execute(() -> {
+            File staging = new File(environment.root(), "import");
+            try {
+                List<BootstrapImport.Staged> staged = importer.stage(uris, staging, progressReporter());
+                BootstrapImport.Result result =
+                        BootstrapImport.classify(staged, Arrays.asList(Artifacts.ALL));
+                BootstrapImport.Staged custom = firstImage(result.unmatched);
+                main.post(() -> reviewImport(result, custom, staging));
+            } catch (Exception e) {
+                Log.e(TAG, "import failed", e);
+                main.post(() -> showError(getString(R.string.import_failed) + ": " + e.getMessage()));
+            }
+        });
+    }
+
+    private static BootstrapImport.Staged firstImage(List<BootstrapImport.Staged> candidates) {
+        for (BootstrapImport.Staged candidate : candidates) {
+            if (StorageImporter.looksLikeImage(candidate.name)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private void reviewImport(BootstrapImport.Result result, BootstrapImport.Staged custom,
+                              File staging) {
+        if (result.matched.isEmpty() && custom == null) {
+            showError(getString(R.string.import_none));
+            return;
+        }
+        if (custom == null) {
+            confirmMissing(result, null, staging);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.import_custom_title)
+                .setMessage(getString(R.string.import_custom_message, custom.name, custom.sha256))
+                .setPositiveButton(R.string.import_use,
+                        (dialog, which) -> confirmMissing(result, custom, staging))
+                .setNegativeButton(R.string.import_skip,
+                        (dialog, which) -> confirmMissing(result, null, staging))
+                .setOnCancelListener(dialog -> cancelImport())
+                .show();
+    }
+
+    private void confirmMissing(BootstrapImport.Result result, BootstrapImport.Staged custom,
+                                File staging) {
+        List<Artifacts.Artifact> missing = new ArrayList<>();
+        for (Artifacts.Artifact artifact : result.missing) {
+            // An imported image stands in for the pinned rootfs tarball.
+            if (custom != null && artifact == Artifacts.ROOTFS) {
+                continue;
+            }
+            missing.add(artifact);
+        }
+        if (missing.isEmpty()) {
+            runImport(result, custom, staging);
+            return;
+        }
+        StringBuilder names = new StringBuilder();
+        for (Artifacts.Artifact artifact : missing) {
+            if (names.length() > 0) {
+                names.append('\n');
+            }
+            names.append(artifact.fileName);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.import_partial_title)
+                .setMessage(getString(R.string.import_partial_message,
+                        result.matched.size(), missing.size(), names))
+                .setPositiveButton(R.string.import_continue,
+                        (dialog, which) -> runImport(result, custom, staging))
+                .setNegativeButton(R.string.cancel, (dialog, which) -> cancelImport())
+                .show();
+    }
+
+    private void runImport(BootstrapImport.Result result, BootstrapImport.Staged custom,
+                           File staging) {
+        progress.setIndeterminate(true);
+        status.setText(R.string.setup_preparing);
+        io.execute(() -> {
+            try {
+                BootstrapImport.commit(result, environment.downloadDir());
+                if (custom != null) {
+                    environment.useCustomRootfs(custom.file);
+                }
+                Archive.deleteRecursively(staging);
+                environment.install(progressReporter());
+                main.post(() -> {
+                    installing = false;
+                    showTerminal();
+                    bindToService();
+                    maybeStartSession();
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "import install failed", e);
+                main.post(() -> showError(getString(R.string.setup_failed) + ": " + e.getMessage()));
+            }
+        });
+    }
+
+    private void cancelImport() {
+        Archive.deleteRecursively(new File(environment.root(), "import"));
+        showIntro();
     }
 
     // ------------------------------------------------------------------- menu
@@ -352,6 +546,12 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
             return true;
         } else if (id == R.id.action_restart) {
             restartSession();
+            return true;
+        } else if (id == R.id.action_import) {
+            promptImport();
+            return true;
+        } else if (id == R.id.action_clear_cache) {
+            confirmClearCache();
             return true;
         } else if (id == R.id.action_reinstall) {
             confirmReinstall();
@@ -433,6 +633,19 @@ public class MainActivity extends AppCompatActivity implements Session.Listener 
                 .setPositiveButton(R.string.reset_confirm, (dialog, which) -> {
                     reinstall();
                 })
+                .show();
+    }
+
+    private void confirmClearCache() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.clear_cache_title)
+                .setMessage(R.string.clear_cache_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.clear_cache_confirm, (dialog, which) -> io.execute(() -> {
+                    environment.clearBootstrapCache();
+                    main.post(() -> Toast.makeText(this, R.string.clear_cache_done,
+                            Toast.LENGTH_SHORT).show());
+                }))
                 .show();
     }
 

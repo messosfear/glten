@@ -96,6 +96,12 @@ android {
         unitTests.returnDefaultValues = true
     }
 
+    lint {
+        // targetSdk 28 is deliberate (exec from app storage) and this app is a
+        // sideload, so the Play Store target-API warning does not apply.
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     configurations.configureEach {
         resolutionStrategy.eachDependency { details ->
             // appcompat pulls kotlin-stdlib-jdk8 1.6.21 while its sibling pulls

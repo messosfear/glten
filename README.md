@@ -44,7 +44,8 @@ REPL and `javac` all behave the way they do on a laptop.
 * `arm64-v8a` device (every 64-bit phone and tablet since ~2017). The APK ships
   no other ABI on purpose: the PRoot binary and the rootfs are arm64 only.
 * Android 8.0 (API 26) or newer.
-* ~250 MB of storage plus a ~43 MB download on first launch.
+* ~300 MB of storage: ~250 MB for the userland plus the ~44 MB of verified
+  bootstrap files the app keeps cached so a reinstall works offline.
 
 ## Build
 
@@ -73,6 +74,42 @@ mkdir -p /tmp/artifacts
 # bookworm.tar.xz, proot.deb, libtalloc.deb, libandroid-shmem.deb
 ./gradlew :app:testDebugUnitTest -Dglten.artifacts=/tmp/artifacts
 ```
+
+## Installing without network
+
+First launch downloads four files. If the phone has no usable network, put
+those files on it and import them instead.
+
+On a machine that does have network:
+
+```bash
+./tools/fetch-bootstrap.sh              # writes glten-bootstrap/
+adb push glten-bootstrap /sdcard/Download/
+```
+
+(or copy the folder over USB, an SD card, anything). Then in glten tap
+**Import from storage** — also in the overflow menu — and pick the folder, or
+the four files individually. They are matched by SHA-256, so the names do not
+matter: a file the browser saved as `download (3).deb` is still recognised.
+
+That removes the 43 MB download. The first launch still runs
+`apt-get update && apt-get install git python3 openjdk-17-jdk-headless`
+inside the rootfs, which needs network once. For a first launch that needs no
+network at all, build an image that already has the tools:
+
+```bash
+./tools/make-provisioned-rootfs.sh      # needs Docker, ~200 MB of packages
+adb push glten-provisioned /sdcard/Download/
+```
+
+Import that folder instead. The image is not one of the pinned downloads, so
+glten shows its SHA-256 and asks before using it; the entrypoint then finds
+git, python3 and javac already installed and skips apt completely.
+
+Imported files stay in the app's private storage (`files/download`), so
+**Reinstall environment** works offline too. That cache is why an imported
+image costs its own size on top of the extracted userland; the menu's **Clear
+bootstrap files** frees it.
 
 ## Signing
 
@@ -166,15 +203,24 @@ session (the last 256 KB of output is replayed into xterm.js).
 
 ## Verification performed
 
-* `:app:testDebugUnitTest` — 11 tests: extraction of files/dirs/modes, symlinks,
+* `:app:testDebugUnitTest` — 19 tests: extraction of files/dirs/modes, symlinks,
   hard links, device-node skipping, path-traversal rejection, `.deb` parsing,
-  SHA-256 vectors, PRoot argv construction.
+  xz/gzip/plain rootfs images, single-top-level-directory hoisting, SHA-256
+  vectors, PRoot argv construction, and the offline import matcher (files
+  matched by content, missing and foreign files reported, canonical rename).
 * `tools/test_ptyexec.py` — 10 tests against the real `ptyexec.c` compiled for
   the host: controlling tty allocation, interactive round trip, initial window
   size, resize over the control socket, `kill`, EOF handling, exit codes.
 * `RealArtifactsTest` — the real 43 MB Debian tarball and the real Termux `.deb`
   files are extracted by the production code (`bin` stays a symlink, `apt-get`
   keeps its exec bit, no `dev/null` is created).
+* The import path was run against the real artifacts with browser-style names
+  (`download (1).deb`, `debian bookworm.tar.xz`): all four matched by SHA-256,
+  were renamed to the names the installer expects, and the PRoot packages and
+  the 43 MB rootfs extracted from the imported copies.
+* The entrypoint was run with and without the tools present: with them it
+  provisions nothing and records the marker; without them it attempts apt and,
+  when that fails, prints the offline hint.
 * The provisioned rootfs was booted under qemu-user on arm64:
   `apt-get update` plus `apt-get install git python3 openjdk-17-jdk-headless`
   succeeded, `javac Hello.java && java Hello` printed

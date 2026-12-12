@@ -16,6 +16,12 @@
         android:id="@+id/action_restart"
         android:title="@string/menu_restart" />
     <item
+        android:id="@+id/action_import"
+        android:title="@string/menu_import" />
+    <item
+        android:id="@+id/action_clear_cache"
+        android:title="@string/menu_clear_cache" />
+    <item
         android:id="@+id/action_reinstall"
         android:title="@string/menu_reset" />
     <item

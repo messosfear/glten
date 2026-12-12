@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.zip.GZIPOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -165,6 +166,79 @@ public class ArchiveTest {
         Path link = new File(target, "libtalloc.so.2").toPath();
         assertTrue(Files.isSymbolicLink(link));
         assertEquals("libtalloc.so.2.5.0", Files.readSymbolicLink(link).toString());
+    }
+
+
+    @Test
+    public void extractsAnImportedRootfsWhicheverCompressionItUses() throws Exception {
+        for (String kind : new String[]{"xz", "gz", "tar"}) {
+            File tarball = writeImage(kind, "debian-bookworm-aarch64/bin/bash", "debian-bookworm-aarch64/etc/hostname");
+            File destination = temporaryFolder.newFolder("import-" + kind);
+
+            Archive.extractRootfsTarball(tarball, destination, "debian-bookworm-aarch64");
+
+            assertTrue(kind, new File(destination, "bin/bash").isFile());
+            assertTrue(kind, new File(destination, "etc/hostname").isFile());
+        }
+    }
+
+    @Test
+    public void keepsAnImageWithoutTopLevelDirectoryFlat() throws Exception {
+        File tarball = writeImage("xz", "bin/bash", "etc/hostname");
+        File destination = temporaryFolder.newFolder("flat");
+
+        Archive.extractRootfsTarball(tarball, destination, "debian-bookworm-aarch64");
+
+        assertTrue(new File(destination, "bin/bash").isFile());
+        assertFalse(Archive.hoistSingleDirectory(destination));
+    }
+
+    @Test
+    public void hoistsASingleTopLevelDirectory() throws Exception {
+        File root = temporaryFolder.newFolder("hoist");
+        File inner = new File(root, "my-rootfs");
+        Files.createDirectories(new File(inner, "etc").toPath());
+        Files.createDirectories(new File(inner, "bin").toPath());
+        Files.write(new File(inner, "bin/bash").toPath(), "#!/bin/sh".getBytes(StandardCharsets.UTF_8));
+
+        assertTrue(Archive.hoistSingleDirectory(root));
+        assertTrue(new File(root, "bin/bash").isFile());
+        assertTrue(new File(root, "etc").isDirectory());
+        assertFalse(new File(root, "my-rootfs").exists());
+    }
+
+    @Test
+    public void doesNotHoistSomethingThatIsNotARootfs() throws Exception {
+        File root = temporaryFolder.newFolder("not-a-rootfs");
+        File inner = new File(root, "photos");
+        Files.createDirectories(inner.toPath());
+        Files.write(new File(inner, "a.jpg").toPath(), new byte[]{1, 2, 3});
+
+        assertFalse(Archive.hoistSingleDirectory(root));
+        assertTrue(new File(root, "photos/a.jpg").isFile());
+    }
+
+    private File writeImage(String kind, String... entries) throws IOException {
+        File tarball = File.createTempFile("image", ".tar." + kind, temporaryFolder.getRoot());
+        try (OutputStream file = new FileOutputStream(tarball);
+             OutputStream encoded = switch (kind) {
+                 case "xz" -> new XZOutputStream(file, new LZMA2Options());
+                 case "gz" -> new GZIPOutputStream(file);
+                 default -> file;
+             };
+             TarArchiveOutputStream tar = new TarArchiveOutputStream(encoded)) {
+            for (String entry : entries) {
+                int slash = entry.lastIndexOf('/');
+                if (slash > 0) {
+                    TarArchiveEntry dir = new TarArchiveEntry(entry.substring(0, slash + 1));
+                    dir.setMode(0755);
+                    tar.putArchiveEntry(dir);
+                    tar.closeArchiveEntry();
+                }
+                addFile(tar, entry, "hello", 0644);
+            }
+        }
+        return tarball;
     }
 
     private File writeTarXz(String... entries) throws IOException {
