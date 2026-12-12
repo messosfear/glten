@@ -55,6 +55,19 @@ turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
   `libandroid-shmem.so`; they are downloaded as separate `.deb`s and exposed via
   `LD_LIBRARY_PATH` (`DT_RUNPATH` points at the Termux prefix, which does not
   exist here).
+* **PRoot's loader.** `proot` execs `libexec/proot/loader` *instead of* the
+  guest program (see `get_loader_path` in PRoot's `execve/enter.c`), because
+  Android has no `/lib/ld-linux-aarch64.so.1` for the kernel to resolve. The
+  Termux build has `/data/data/com.termux/files/usr/libexec/proot/loader`
+  compiled in, so `ProotLauncher.environment` sets `PROOT_LOADER` to our copy
+  and `Environment.installProot` fails loudly if the package lacks it. If that
+  file is missing or not executable, every exec reports
+  `execve('/usr/bin/env'): No such file or directory` — the message names the
+  guest program, not the loader, so it looks like a broken rootfs.
+* **Copying the Termux tree must preserve modes.** `Archive.copyTree` copies
+  POSIX permissions; `Files.copy` alone drops them and the loader then has no
+  execute bit. `Environment.ensureRuntime` re-applies it on each session start,
+  which also repairs environments installed before the loader was handled.
 * **`/dev/shm`** must be bind-mounted from an app-private directory or the JVM
   inside the rootfs misbehaves.
 * **Offline import.** `BootstrapImport` matches files picked through the

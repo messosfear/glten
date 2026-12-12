@@ -22,10 +22,12 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 
 public class ArchiveTest {
 
@@ -150,6 +152,24 @@ public class ArchiveTest {
             assertNotNull(expected.getMessage());
             assertTrue(expected.getMessage().contains("data.tar"));
         }
+    }
+
+    @Test
+    public void copyTreeKeepsTheExecutableBit() throws Exception {
+        // The PRoot loader is copied out of the package and then exec'd by
+        // PRoot itself; losing its mode makes every guest exec fail.
+        File source = temporaryFolder.newFolder("pkg");
+        File loader = new File(source, "libexec/proot/loader");
+        Files.createDirectories(loader.getParentFile().toPath());
+        Files.write(loader.toPath(), "elf".getBytes(StandardCharsets.UTF_8));
+        Archive.setMode(loader, 0755);
+
+        File target = temporaryFolder.newFolder("termux");
+        Archive.copyTree(source, target);
+
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(
+                new File(target, "libexec/proot/loader").toPath());
+        assertTrue(permissions.contains(PosixFilePermission.OWNER_EXECUTE));
     }
 
     @Test

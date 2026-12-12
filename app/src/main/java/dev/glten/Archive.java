@@ -228,7 +228,20 @@ final class Archive {
             return;
         }
         Files.createDirectories(target.getParent());
+        Set<PosixFilePermission> permissions = null;
+        try {
+            permissions = Files.getPosixFilePermissions(source);
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // Non-POSIX storage; the explicit chmods after the copy still apply.
+        }
         Files.copy(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        if (permissions != null) {
+            try {
+                Files.setPosixFilePermissions(target, permissions);
+            } catch (IOException | UnsupportedOperationException ignored) {
+                // Keep whatever the copy produced.
+            }
+        }
     }
 
     static void deleteRecursively(File file) {

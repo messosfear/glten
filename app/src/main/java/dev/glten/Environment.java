@@ -72,6 +72,15 @@ final class Environment {
         return new File(termux(), "lib");
     }
 
+    /**
+     * PRoot never execs the guest program directly: it execs this helper, which
+     * maps the binary and jumps into its interpreter. Android has no
+     * /lib/ld-linux-aarch64.so.1, so the loader is the only way in.
+     */
+    File loader() {
+        return new File(termux(), ProotLauncher.LOADER);
+    }
+
     File tmpDir() {
         return new File(root(), "tmp");
     }
@@ -97,6 +106,19 @@ final class Environment {
                 && proot().isFile()
                 && new File(rootfs(), "bin/bash").exists()
                 && new File(rootfs(), ProotLauncher.ENTRYPOINT.substring(1)).exists();
+    }
+
+    /**
+     * Makes sure everything Android needs at exec time is in place. Cheap, and
+     * it repairs an environment installed before the loader was handled: the
+     * file was copied then, but without its executable bit.
+     */
+    void ensureRuntime() throws IOException {
+        if (!loader().isFile()) {
+            throw new IOException("the PRoot loader is missing; reinstall the environment");
+        }
+        Archive.setMode(loader(), 0755);
+        Archive.setMode(proot(), 0755);
     }
 
     void uninstall() {
@@ -162,7 +184,11 @@ final class Environment {
         Archive.copyTree(usr, termux());
         Archive.deleteRecursively(staging);
         Archive.setMode(proot(), 0755);
-        Log.i(TAG, "PRoot installed at " + proot());
+        if (!loader().isFile()) {
+            throw new IOException("the PRoot package does not contain its loader");
+        }
+        Archive.setMode(loader(), 0755);
+        Log.i(TAG, "PRoot installed at " + proot() + " with loader " + loader());
     }
 
     private void installRootfs(Progress progress) throws IOException {

@@ -15,7 +15,6 @@ import androidx.core.app.NotificationCompat;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -77,6 +76,8 @@ public class TerminalService extends Service {
             throw new IOException("environment is not installed");
         }
 
+        environment.ensureRuntime();
+
         File ptyExec = new File(getApplicationInfo().nativeLibraryDir, "libptyexec.so");
         if (!ptyExec.isFile()) {
             throw new IOException("missing " + ptyExec);
@@ -85,14 +86,8 @@ public class TerminalService extends Service {
         List<String> command = ProotLauncher.command(
                 environment.proot(), environment.rootfs(), environment.shmDir());
 
-        Map<String, String> env = new HashMap<>();
-        env.put("LD_LIBRARY_PATH", environment.libDir().getAbsolutePath());
-        env.put("PROOT_TMP_DIR", environment.tmpDir().getAbsolutePath());
-        // Some Android kernels reject PRoot's seccomp accelerator; the ptrace
-        // path always works, just a little slower.
-        env.put("PROOT_NO_SECCOMP", "1");
-        env.put("HOME", environment.root().getAbsolutePath());
-        env.put("TMPDIR", environment.tmpDir().getAbsolutePath());
+        Map<String, String> env = ProotLauncher.environment(
+                environment.termux(), environment.tmpDir(), environment.root());
 
         Log.i(TAG, "starting session: " + command);
         session = Session.start(ptyExec.getAbsolutePath(), rows, cols, command, env,

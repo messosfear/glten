@@ -192,6 +192,16 @@ because the data channel has to stay a raw byte stream. The binary is named
 `lib*.so` so AGP packages it and extracts it with the exec bit set, and it is
 linked with `max-page-size=16384` so it also runs on 16 KB-page devices.
 
+**Why PRoot needs its loader.** PRoot never `execve`s the guest program: it
+`execve`s a small loader helper, which maps the binary and jumps into its
+interpreter. That is not an optimisation — Android's root has no
+`/lib/ld-linux-aarch64.so.1`, so a plain `execve` of a glibc binary cannot work
+at all. The Termux `proot` binary has the Termux prefix compiled in as the
+loader path, so the app sets `PROOT_LOADER` to the copy unpacked from the
+`proot` package (`files/termux/libexec/proot/loader`). Without it, every exec
+inside the rootfs fails with `proot error: execve('/usr/bin/env'): No such file
+or directory`, and the app never reaches a shell.
+
 **Why `/dev/shm` is bind-mounted.** The JVM (`javac`, `java`) needs a writable
 `/dev/shm`; the rootfs cannot provide one, so an app-private directory is bound
 over it.
