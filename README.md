@@ -246,11 +246,16 @@ session (the last 256 KB of output is replayed into xterm.js).
 
 ## Verification performed
 
-* `:app:testDebugUnitTest` — 19 tests: extraction of files/dirs/modes, symlinks,
+* `:app:testDebugUnitTest` — 25 tests: extraction of files/dirs/modes, symlinks,
   hard links, device-node skipping, path-traversal rejection, `.deb` parsing,
   xz/gzip/plain rootfs images, single-top-level-directory hoisting, SHA-256
   vectors, PRoot argv construction, and the offline import matcher (files
   matched by content, missing and foreign files reported, canonical rename).
+* The terminal page was driven in a browser against the vendored xterm build
+  with a stub bridge: writing while its container is hidden renders nothing,
+  `psResume()` after showing it paints the buffered line, and the page reports
+  its grid size back. `TerminalPageTest` fails if the hooks `MainActivity`
+  calls by name stop existing in the page.
 * `tools/test_ptyexec.py` — 10 tests against the real `ptyexec.c` compiled for
   the host: controlling tty allocation, interactive round trip, initial window
   size, resize over the control socket, `kill`, EOF handling, exit codes.
