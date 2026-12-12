@@ -28,18 +28,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    env:
+      # Single source of truth for this job's mode: when a provisioned image is
+      # going to replace the stock rootfs, only the packages are published here.
+      # Read by both the fetch step and the rootfs upload condition, so they
+      # cannot drift apart.
+      PROVISIONED: ${{ inputs.provisioned }}
+
     steps:
       - name: Check out
         uses: actions/checkout@v4
 
       - name: Fetch and verify
-        env:
-          # A provisioned image replaces the stock rootfs, so the packages are
-          # all this job needs to publish in that mode.
-          PACKAGES_ONLY: ${{ inputs.provisioned && '--packages-only' || '' }}
         run: |
           args=()
-          if [ -n "$PACKAGES_ONLY" ]; then
+          if [ "$PROVISIONED" = "true" ]; then
             args+=("--packages-only")
           fi
           tools/fetch-bootstrap.sh "${args[@]}" "$RUNNER_TEMP/bundle"
@@ -90,7 +93,7 @@ jobs:
           retention-days: 30
 
       - name: Upload debian-bookworm-arm64.tar.xz
-        if: ${{ !inputs.provisioned }}
+        if: ${{ env.PROVISIONED != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: debian-bookworm-arm64.tar.xz
