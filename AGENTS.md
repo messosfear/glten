@@ -57,6 +57,11 @@ turns on `RealArtifactsTest`. Re-run it whenever `Artifacts.java` pins change.
   exist here).
 * **`/dev/shm`** must be bind-mounted from an app-private directory or the JVM
   inside the rootfs misbehaves.
+* **Debug signing key.** `debug.jks` (alias `glten-debug`, password `android`) is
+  committed and wired into the `debug` signing config, so builds no longer depend
+  on `~/.android/debug.keystore`. CI pins the certificate SHA-256
+  (`8abaa7a5…3c61`) and fails if the APK is signed by anything else. Never reuse
+  this key for a release build.
 
 ## Emulating the userland for verification
 

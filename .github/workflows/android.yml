@@ -1,0 +1,96 @@
+name: android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    env:
+      # Kept in step with app/build.gradle and the CMake toolchain version.
+      ANDROID_COMPILE_SDK: '34'
+      ANDROID_BUILD_TOOLS: '34.0.0'
+      ANDROID_NDK: '27.2.12479018'
+      ANDROID_CMAKE: '3.22.1'
+      # SHA-256 of the certificate in debug.jks (alias glten-debug).
+      DEBUG_CERT_SHA256: '8abaa7a5e74501b37b0149fdf143fa2d5b58a8ee6f520ed18e8724eb04913c61'
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-$ANDROID_COMPILE_SDK" \
+            "build-tools;$ANDROID_BUILD_TOOLS" \
+            "ndk;$ANDROID_NDK" \
+            "cmake;$ANDROID_CMAKE"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Native PTY tests
+        run: python3 tools/test_ptyexec.py
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify the committed debug key signed the APK
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          apksigner=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -1)
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt
+
+          grep -q "Signer #1 certificate DN: CN=glten debug" certs.txt
+          digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          if [ "$digest" != "$DEBUG_CERT_SHA256" ]; then
+            echo "::error::APK was signed by $digest, expected the committed debug.jks ($DEBUG_CERT_SHA256)"
+            exit 1
+          fi
+          echo "APK signed with debug.jks ($digest)"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: glten-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

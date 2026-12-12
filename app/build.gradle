@@ -2,9 +2,25 @@ plugins {
     id 'com.android.application'
 }
 
+// Debug signing key, committed on purpose: it only signs debug builds, keeps the
+// signature stable across machines and lets CI produce installable APKs. It is
+// not a release key; see README.md before shipping anything.
+def debugKeystore = rootProject.file('debug.jks')
+def hasDebugKeystore = debugKeystore.isFile()
+def debugKeystorePassword = findProperty('glten.debugKeystorePassword') ?: 'android'
+def debugKeyAlias = findProperty('glten.debugKeyAlias') ?: 'glten-debug'
+def debugKeyPassword = findProperty('glten.debugKeyPassword') ?: debugKeystorePassword
+
+if (!hasDebugKeystore) {
+    logger.warn('debug.jks is missing; falling back to the machine default debug keystore')
+}
+
 android {
     namespace 'dev.glten'
     compileSdk 34
+    // Pinned so the build does not try to download a different NDK than the one
+    // the release was tested with (CI installs this exact version).
+    ndkVersion '27.2.12479018'
 
     defaultConfig {
         applicationId 'dev.glten'
@@ -51,9 +67,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasDebugKeystore) {
+            debug {
+                storeFile debugKeystore
+                storeType 'JKS'
+                storePassword debugKeystorePassword
+                keyAlias debugKeyAlias
+                keyPassword debugKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix '.debug'
+            if (hasDebugKeystore) {
+                signingConfig signingConfigs.debug
+            }
         }
         release {
             minifyEnabled false

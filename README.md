@@ -74,6 +74,43 @@ mkdir -p /tmp/artifacts
 ./gradlew :app:testDebugUnitTest -Dglten.artifacts=/tmp/artifacts
 ```
 
+## Signing
+
+`debug.jks` at the repository root is the debug signing key, committed on
+purpose: every debug build — locally and in CI — is signed with the same
+certificate, so APKs upgrade each other cleanly and the CI artifact is
+installable.
+
+| | |
+|---|---|
+| Keystore | `debug.jks` (JKS) |
+| Alias | `glten-debug` |
+| Store and key password | `android` |
+| Certificate | `CN=glten debug, OU=Android, O=glten, C=US`, RSA 2048, valid until 2054 |
+| SHA-256 | `8A:BA:A7:A5:E7:45:01:B3:7B:01:49:FD:F1:43:FA:2D:5B:58:A8:EE:6F:52:0E:D1:8E:87:24:EB:04:91:3C:61` |
+
+`app/build.gradle` points the `debug` signing config at it, so a plain
+`./gradlew :app:assembleDebug` signs with this key instead of the machine-local
+`~/.android/debug.keystore`. Override the credentials with the
+`glten.debugKeyAlias`, `glten.debugKeyPassword` and `glten.debugKeystorePassword`
+Gradle properties if you ever regenerate the key. If `debug.jks` is missing the
+build falls back to the default debug keystore and logs a warning.
+
+**This key is public.** Anyone can sign an APK with it, so never use it for a
+release build: create a separate keystore for that and keep it out of the
+repository.
+
+## Continuous integration
+
+`.github/workflows/android.yml` runs on pull requests and on pushes to `main`:
+
+1. installs JDK 21, the Android SDK, NDK 27.2.12479018 and CMake 3.22.1;
+2. runs the JVM unit tests and the native PTY tests;
+3. builds the debug APK;
+4. fails if `apksigner` reports a signer other than `debug.jks` — the
+   certificate SHA-256 is pinned in the workflow;
+5. uploads `app-debug.apk` as the `glten-debug-apk` artifact.
+
 ## How the environment is built
 
 1. `Environment` downloads four artifacts into `files/download` and verifies each
